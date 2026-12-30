@@ -1,206 +1,204 @@
-# LangGraph agent template
+# Customer Support RAG Agent using Databricks Agent Bricks
 
-A LangGraph agent served by `databricks_agentkit.DurableAgentServer`. The managed runtime keeps invocation state and events in
-memory during `agentbricks dev`. Deployment attaches a persistent Runtime Store, so invocation state and
-events survive process loss and interrupted work can be recovered.
+A hands-on implementation of a Retrieval-Augmented Generation (RAG) customer support agent using Databricks Agent Bricks, Databricks AI Search, Unity Catalog, LangGraph and GPT-OSS 20B.
 
-The generated project separates portable agent execution from the managed HTTP protocol:
+## 1. Project Overview
+
+This project demonstrates how to build an AI-powered customer support assistant that retrieves relevant information from a knowledge base before generating answers to customer questions.
+
+The agent uses Retrieval-Augmented Generation (RAG) to provide context-aware answers based on customer support documentation.
+
+The implementation was developed using **Databricks Free Edition** and tested through the local Agent Bricks development environment.
+
+## 2. Objectives
+
+- Build a working RAG agent using Databricks Agent Bricks.
+- Create and manage a customer support knowledge base.
+- Store document chunks in a Unity Catalog Delta table.
+- Configure Databricks AI Search for semantic retrieval.
+- Integrate AI Search with a LangGraph agent using a custom tool.
+- Generate responses using GPT-OSS 20B.
+- Test the complete retrieval and response-generation workflow.
+
+## 3. Technology Stack
+
+| Component | Technology |
+|---|---|
+| AI Agent Framework | Databricks Agent Bricks |
+| Agent Orchestration | LangGraph |
+| Programming Language | Python 3.12 |
+| LLM | GPT-OSS 20B |
+| Retrieval | Databricks AI Search |
+| Embedding Model | databricks-gte-large-en |
+| Data Storage | Delta Lake |
+| Data Governance | Unity Catalog |
+| Python Environment | uv |
+| Version Control | Git and GitHub |
+
+## 4. Architecture
+
+### Knowledge Ingestion and Indexing
+
+1. Load customer support Markdown documents.
+2. Split documents into smaller text chunks.
+3. Store chunks in a Unity Catalog Delta table.
+4. Configure a Delta Sync AI Search index.
+5. Generate embeddings using `databricks-gte-large-en`.
+
+### Agent Execution and Retrieval
+
+1. Customer submits a question.
+2. LangGraph agent receives the question.
+3. Agent invokes the custom `search_knowledge_base` tool.
+4. The tool queries Databricks AI Search.
+5. Relevant document chunks are returned.
+6. GPT-OSS 20B generates a response using the retrieved context.
+7. The response is presented to the customer.
+
+## 5. Knowledge Base
+
+The initial implementation uses three Markdown documents:
+
+- `account-locked.md` – Account access and account lockout guidance.
+- `payment-failure.md` – Payment failures and troubleshooting.
+- `refund-policy.md` – Refund eligibility and processing information.
+
+The documents are split into six text chunks and stored in Unity Catalog.
+
+## 6. Databricks Resources
+
+| Resource | Name |
+|---|---|
+| Catalog | `customer_support` |
+| Schema | `knowledge_base` |
+| Delta Table | `customer_support_chunks` |
+| AI Search Endpoint | `customer-support-search` |
+| AI Search Index | `customer_support_index` |
+| Embedding Endpoint | `databricks-gte-large-en` |
+
+The AI Search index uses the `text` column as its embedding source and manages embedding generation.
+
+## 7. Custom Retrieval Tool
+
+A custom LangChain tool was implemented:
+
+`agent/tools/knowledge_search.py`
+
+Tool name:
+
+`search_knowledge_base`
+
+The tool accepts a customer question, queries the Databricks AI Search index and returns the most relevant document chunks.
+
+The tool is automatically discovered by the project's tool-loading mechanism.
+
+## 8. Project Structure
 
 ```text
-client -> runtime/main.py -> runtime/adapter.py -> agent/agent.py:run_agent
+customer-support-agent/
+│
+├── agent/
+│   ├── agent.py
+│   ├── document_chunker.py
+│   ├── document_loader.py
+│   ├── embedding_generator.py
+│   └── tools/
+│       └── knowledge_search.py
+│
+├── knowledge_base/
+│   ├── account-locked.md
+│   ├── payment-failure.md
+│   ├── refund-policy.md
+│   └── embedded_chunks.json
+│
+├── runtime/
+├── tests/
+├── ui/
+│
+├── .env.example
+├── .gitignore
+├── agent.toml
+├── app.yaml
+├── pyproject.toml
+├── uv.lock
+└── README.md
 ```
 
-- `agent/agent.py` owns the framework-native agent, sessions, tools, MCP lifetime, and `run_agent`.
-- `runtime/adapter.py` owns the agent-author integration hooks: runtime input/output translation plus
-  `invoke` and `recover`.
-- `runtime/main.py` constructs the server and registers those hooks.
+## 9. Running the Agent Locally
 
-To bring an existing LangGraph agent, run `agentbricks init --framework langgraph --existing .` in its
-project and follow the generated prompt in your coding agent. The migration skill and this template share
-[AGENTKIT_CONTRACT.md](AGENTKIT_CONTRACT.md), which owns integration requirements. This README owns
-configuration and client examples; [AGENTS.md](AGENTS.md) provides the development map.
+Prerequisites:
 
-## Run locally
+- Python 3.12
+- uv
+- Databricks CLI
+- Databricks Free Edition workspace
+- Valid Databricks CLI authentication profile
 
-```bash
-agentbricks dev
+Install the project dependencies and configure your local environment according to `.env.example` and the project configuration.
+
+Start the local development server:
+
+```powershell
+agentbricks --profile free-edition dev
 ```
 
-The API is available at `http://localhost:8000/api/invocations`, or on the port you pass with
-`--app-port`. Requests can fail for a few seconds while the server starts; wait for
-`Uvicorn running on ...` in the log.
+Open the local agent interface:
 
-Every request supplies a UUID `id`.
-That ID is the invocation identifier and idempotency key. Supply the stable application session as
-the top-level `session_id`; agent-specific values live inside the opaque `input` object:
-
-```bash
-SESSION_ID=$(uuidgen)
-INVOCATION_ID=$(uuidgen)
-
-curl -sS http://localhost:8000/api/invocations \
-  -H 'Content-Type: application/json' \
-  -d "{\"id\":\"$INVOCATION_ID\",\"session_id\":\"$SESSION_ID\",\"input\":{\"messages\":[{\"role\":\"user\",\"content\":\"What time is it? Use your tool.\"}]}}"
+```text
+http://localhost:8000
 ```
 
-Reuse `SESSION_ID` for multi-turn conversation state. Generate a new `INVOCATION_ID` for each turn.
-Retrying the same request with the same invocation ID returns the persisted result; changing the
-request while reusing the ID returns `409`.
+## 10. Example Test Scenarios
 
-## Long-term memory
+The agent was tested with the following customer questions:
 
-The Session Store keeps one conversation's state, keyed by the top-level `session_id`. The Memory Store
-keeps facts the agent recalls across conversations, keyed by `actor`: `runtime/adapter.py` reads
-`input.actor` and passes it to `memory_tools(actor)`. If you leave out `actor`, it defaults to the
-`session_id`, so long-term memory won't carry across sessions. For memory that persists, pass a stable
-`actor`, such as the end user's ID, from trusted application context. With a request-user
-(`auth = "user"`) tool bound, the adapter also namespaces a supplied `actor` to the signed-in user; see
-[Request-user authorization](#request-user-authorization).
+**Payment Failure**
 
-Memory is off by default under `agentbricks dev`, so try it against the deployed app: two
-invocations with different `session_id`s and the same `actor`.
+"Why has my payment been declined?"
 
-```bash
-ACTOR=user-123
+**Refund Policy**
 
-# Conversation 1: the agent saves a fact with its memory tool.
-agentbricks --profile <profile> endpoint invoke agent-bricks-<name> --path /api/invocations \
-  --json "{\"id\":\"$(uuidgen)\",\"session_id\":\"$(uuidgen)\",\"input\":{\"actor\":\"$ACTOR\",\"messages\":[{\"role\":\"user\",\"content\":\"Remember that I prefer answers as bullet points.\"}]}}"
+"I was charged for my order, but the order was never processed. Am I eligible for a refund?"
 
-# Conversation 2: a new session_id, same actor, so the agent can recall it.
-agentbricks --profile <profile> endpoint invoke agent-bricks-<name> --path /api/invocations \
-  --json "{\"id\":\"$(uuidgen)\",\"session_id\":\"$(uuidgen)\",\"input\":{\"actor\":\"$ACTOR\",\"messages\":[{\"role\":\"user\",\"content\":\"How do I like my answers formatted?\"}]}}"
-```
+**Account Lockout**
 
-## Invocation modes
+"My account is locked after several failed login attempts. How can I regain access?"
 
-- Foreground: omit `background` and `stream`; the response contains the agent result under `output`.
-- Foreground streaming: set `stream: true`; the response is SSE backed by persisted events.
-- Background: set `background: true`; poll the returned `status_url`.
-- Background streaming: set both flags; the `202` response includes `status_url` and `events_url`.
+These tests demonstrated the end-to-end retrieval and response-generation workflow.
 
-```bash
-INVOCATION_ID=$(uuidgen)
-curl -sN http://localhost:8000/api/invocations \
-  -H 'Content-Type: application/json' \
-  -d "{\"id\":\"$INVOCATION_ID\",\"session_id\":\"$SESSION_ID\",\"input\":{\"messages\":[{\"role\":\"user\",\"content\":\"Count to three.\"}]},\"stream\":true}"
+## 11. Current Implementation Status
 
-INVOCATION_ID=$(uuidgen)
-curl -sS http://localhost:8000/api/invocations \
-  -H 'Content-Type: application/json' \
-  -d "{\"id\":\"$INVOCATION_ID\",\"session_id\":\"$SESSION_ID\",\"input\":{\"messages\":[{\"role\":\"user\",\"content\":\"Summarize durable agents.\"}]},\"background\":true}" | jq
-curl -sS "http://localhost:8000/api/invocations/$INVOCATION_ID" | jq
-```
+- [x] Customer support knowledge base created.
+- [x] Document chunking implemented.
+- [x] Unity Catalog Delta table created.
+- [x] Databricks AI Search endpoint configured.
+- [x] Delta Sync AI Search index created.
+- [x] Embedding generation configured through AI Search.
+- [x] Custom knowledge retrieval tool implemented.
+- [x] LangGraph agent integrated with retrieval tool.
+- [x] Local Agent Bricks development environment tested.
+- [x] End-to-end customer questions tested.
+- [x] Project committed to GitHub.
 
-SSE records contain events translated by `runtime/adapter.py`: token `delta`s, completed `message`s,
-and HITL `interrupt`s. Replay from a cursor with
-`GET /api/invocations/{id}/events?after={sequence}`.
+**Deployment status:** Local development implementation. A hosted production deployment has not been completed.
 
-A message's `content` is its answer text. Models that reason (Claude 5.x) add a separate
-`{"role": "assistant", "content": [{"type": "reasoning", ...}]}` message before the answer.
+## 12. Future Enhancements
 
-## Human approval
+- Improve document chunking strategy.
+- Expand the customer support knowledge base.
+- Improve retrieval relevance and filtering.
+- Strengthen response grounding and hallucination controls.
+- Add automated evaluation of retrieval and answer quality.
+- Explore integration with a customer database.
 
-`send_message` is gated by `HumanInTheLoopMiddleware`. Start a turn asking the agent to use that
-tool. When the output or event stream contains an `interrupt`, submit a new invocation with the same
-application session:
+## 13. Learning Outcome
 
-```json
-{
-  "id": "<new-uuid>",
-  "session_id": "<same-session-id>",
-  "input": {
-    "resume": {"decisions": [{"type": "approve"}]}
-  }
-}
-```
+This project provided practical experience in building a RAG-based AI agent using Databricks Agent Bricks, Unity Catalog, Databricks AI Search and LangGraph.
 
-For OBO tools (`auth = "user"`), the same signed-in user submits the approval as a new
-invocation. Keep the same `session_id` and, if supplied, `input.actor`. The new request supplies
-its own user credentials; the paused invocation's credentials are discarded. The browser normally
-uses its existing authenticated session, so approval does not require a page refresh or another
-login unless that session has expired. Automatic crash recovery still cannot recover OBO work.
+It demonstrates how enterprise data can be made available to an AI agent through semantic retrieval to generate context-aware customer support responses.
 
-Malformed middleware decisions return `INVALID_APPROVAL` before the resume value is checkpointed,
-so the user can correct the decision and submit it with a new invocation ID.
+---
 
-The default checkpointer is process-local. Bind a managed Session Store to preserve multi-turn and
-paused LangGraph state across restarts (session stores are off by default in `agentbricks dev`; the
-binding takes effect after `agentbricks deploy`):
-
-```bash
-agentbricks sessions bind my-agent-sessions
-```
-
-## Crash recovery
-
-Deployment with a Runtime Store supports invocation recovery after worker loss. Graph checkpoint
-persistence requires a Session Store separately. Recovery can replay work, so tools must tolerate
-repeated side effects. See [Recovery and durability](AGENTKIT_CONTRACT.md#recovery-and-durability).
-
-## Chat app
-
-The browser UI is included by default. It generates a stable application session ID in local
-storage, sends it as the top-level `session_id`, and generates a fresh invocation UUID per turn.
-Use `agentbricks init --framework langgraph --disable-chat-app` for API-only output.
-
-## Configure and deploy
-
-- Change the model, instructions, tools, graph, and framework-native execution in `agent/agent.py`.
-- Change `runtime/adapter.py` only to map a different application input/output contract.
-- Add local tools under `agent/tools/`; modules are auto-discovered.
-- Add MCP servers in `agent/mcps.py` or with `agentbricks tools add mcp`.
-- Bind long-term memory with `agentbricks memory bind <store>`; `agentbricks deploy` creates the
-  store if it doesn't exist. Memory and session stores are off by default in `agentbricks dev` (the
-  chat app shows "Not connected" for memory locally) and connect after deploy. To start with
-  memories already in the store, create it and add entries before you bind and deploy:
-
-  ```bash
-  agentbricks memory stores create --name <store>    # prints a Store ID
-  agentbricks memory entries create --store <Store ID> --actor-id you@example.com \
-    --path /preferences/style.md --content "Prefers concise answers."
-  ```
-
-  `--path` is the entry's key in the store, not a file on your machine; the deployed chat app uses
-  the signed-in user's email as the actor.
-- Route the agent's model through a Unity Gateway model service you own with
-  `agentbricks experimental models bind`, then search for a better model and prompt on your own
-  eval set with `agentbricks experimental models upgrade`. These commands are experimental, so
-  their flags may change between releases.
-
-```bash
-agentbricks --profile <profile> deploy agent-langgraph --source .
-```
-
-When deployment provisions a dedicated Runtime Store, only the app-owned
-`databricks_agentkit_runtime_<hash>` schema and runtime tables are added. Managed Runtime Store
-deployments use their own default schema.
-
-To keep a session on one app replica (sticky routing), set the `X-Routing-Key` request header to your
-stable session id on every call. It is a routing hint only: non-blank, no more than 128 UTF-8 bytes,
-used verbatim, and it takes precedence over the legacy `__Host-databricks-app-router` cookie. It is not
-authentication and is never used as the application's session id. Send that separately as the
-top-level `session_id` in the request body.
-
-# Request-user authorization
-
-Declared tools in `agent.toml` select `auth = "user"` or `auth = "app"`; legacy missing auth
-continues to use the application/default identity. Deployed user tools require the request resolver
-and never fall back to application credentials. Model, memory-service, session-service, and custom
-MCP server credentials are unchanged.
-
-`runtime/main.py` derives the invocation policy after `configure()`. The runtime adapter namespaces
-public session IDs and actor values for the request owner, then passes only `workspace_client_for`
-to the framework-native agent. Internal session keys are never returned to clients.
-
-User-policy invocations use the existing Runtime for synchronous, streaming, and background calls,
-including status polling, event replay, and invocation-ID idempotency. The Runtime Store persists no
-credential; request-user authentication remains process-local for the active first attempt. A
-replacement attempt fails with `MCP_USER_AUTH_RECOVERY_UNSUPPORTED` before agent code runs.
-Interactive approval uses a new authenticated invocation and rebuilds tools with that request's
-credentials. The agent's existing namespaced memory, conversation store, and checkpointer behavior
-is unchanged; OBO does not add another saver.
-
-Existing generated projects must update their copies of `agent/agent.py` and `runtime/adapter.py`
-to remove the OBO pause/resume rejection guards. Upgrading the installed package alone does not
-rewrite these files. Keep the runtime's automatic-recovery guard.
+**Project:** Customer Support RAG Agent  
+**Platform:** Databricks Free Edition  
+**Repository:** https://github.com/rashidquamar1/databricks-agentbricks-customer-support
