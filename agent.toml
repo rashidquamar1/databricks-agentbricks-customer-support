@@ -1,0 +1,15 @@
+schema_version = 1
+
+[agent]
+framework = "langgraph"
+server = "agentbricks"
+deployment_name = "customer-support"
+
+[memory_store]
+name = "customer-support-nlwvhd-memory"
+
+[session_store]
+name = "customer-support-nlwvhd-sessions"
+
+[tracing]
+experiment_name = "/Shared/agentbricks_traces/customer-support-nlwvhd"
